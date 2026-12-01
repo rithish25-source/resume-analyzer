@@ -1,0 +1,10 @@
+target/
+data/
+.idea/
+*.iml
+.env
+*.pdf
+.classpath
+.project
+.settings/
+*.launch

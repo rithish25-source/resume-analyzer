@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>AI Resume Analyzer</title>
+    <style>
+        body { font-family: system-ui, sans-serif; max-width: 720px; margin: 32px auto; padding: 0 16px; color: #1f2937; }
+        label { display: block; font-weight: 600; margin: 16px 0 6px; }
+        textarea { width: 100%; box-sizing: border-box; padding: 10px; font: inherit; }
+        button { margin-top: 16px; padding: 10px 20px; border: 0; border-radius: 6px; background: #2563eb; color: white; font: inherit; cursor: pointer; }
+        button:disabled { background: #9ca3af; }
+        #error { color: #b91c1c; }
+        #score { font-size: 40px; font-weight: 700; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+    <h1>AI Resume Analyzer</h1>
+
+    <form id="form">
+        <label for="resume">Resume (PDF, up to 5 MB)</label>
+        <input type="file" id="resume" name="resume" accept="application/pdf" required>
+
+        <label for="jobDescription">Job description</label>
+        <textarea id="jobDescription" name="jobDescription" rows="8" maxlength="6000" required></textarea>
+
+        <button id="button" type="submit">Analyze</button>
+    </form>
+
+    <p id="error" role="alert"></p>
+
+    <section id="result" class="hidden">
+        <h2>Skill match</h2>
+        <div id="score"></div>
+        <h3>Matched skills</h3>
+        <ul id="matched"></ul>
+        <h3>Missing skills</h3>
+        <ul id="missing"></ul>
+        <h3>Suggestions</h3>
+        <ul id="suggestions"></ul>
+    </section>
+
+    <h2>Recent analyses</h2>
+    <ul id="history"></ul>
+
+    <script>
+        const byId = id => document.getElementById(id);
+
+        // textContent (not innerHTML) stops file or AI text from running as code
+        function fill(id, items) {
+            const list = byId(id);
+            list.replaceChildren();
+            (items.length ? items : ['None']).forEach(text => {
+                const li = document.createElement('li');
+                li.textContent = text;
+                list.appendChild(li);
+            });
+        }
+
+        async function loadHistory() {
+            const response = await fetch('/api/analyses');
+            if (!response.ok) return;
+            const items = await response.json();
+            fill('history', items.map(a =>
+                `${a.fileName}: ${a.score}% (${new Date(a.createdAt).toLocaleString()})`));
+        }
+
+        byId('form').addEventListener('submit', async event => {
+            event.preventDefault();
+            const button = byId('button');
+            button.disabled = true;
+            button.textContent = 'Analyzing...';
+            byId('error').textContent = '';
+            byId('result').classList.add('hidden');
+
+            try {
+                const response = await fetch('/api/analyses', {
+                    method: 'POST',
+                    body: new FormData(event.target)
+                });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || 'Request failed');
+
+                byId('score').textContent = data.score + '%';
+                fill('matched', data.matchedSkills);
+                fill('missing', data.missingSkills);
+                fill('suggestions', data.suggestions);
+                byId('result').classList.remove('hidden');
+                await loadHistory();
+            } catch (e) {
+                byId('error').textContent = e.message;
+            } finally {
+                button.disabled = false;
+                button.textContent = 'Analyze';
+            }
+        });
+
+        loadHistory();
+    </script>
+</body>
+</html>
